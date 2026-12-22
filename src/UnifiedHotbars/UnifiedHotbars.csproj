@@ -5,6 +5,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Dalamud shows images/icon.png beside the plugin. icon.svg is its source. -->
+    <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\UnifiedHotbars.Core\UnifiedHotbars.Core.csproj" />
   </ItemGroup>
 </Project>
