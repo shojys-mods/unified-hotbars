@@ -28,6 +28,9 @@ internal interface IUiHost
     IReadOnlyList<JobInfo> Jobs { get; }
     ImFontPtr IconFont { get; }
 
+    /// <summary>The plugin's own icon, or null while it is loading.</summary>
+    ImTextureID? PluginIcon { get; }
+
     ImTextureID? JobIcon(uint jobId);
     void Save();
     void Export();

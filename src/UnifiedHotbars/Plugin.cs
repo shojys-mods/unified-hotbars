@@ -91,6 +91,9 @@ public sealed class Plugin : IDalamudPlugin, IUiHost
 
     public void Save() => Svc.PluginInterface.SavePluginConfig(configuration);
 
+    ImTextureID? IUiHost.PluginIcon =>
+        Svc.Textures.GetFromManifestResource(typeof(Plugin).Assembly, "icon-small.png").GetWrapOrDefault()?.Handle;
+
     ImTextureID? IUiHost.JobIcon(uint jobId) =>
         Svc.Textures.GetFromGameIcon(new GameIconLookup(FirstJobIcon + jobId)).GetWrapOrDefault()?.Handle;
 

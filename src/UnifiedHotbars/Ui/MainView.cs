@@ -110,14 +110,13 @@ internal sealed class MainView
         var size = ImGui.GetWindowSize();
         draw.AddRectFilled(start, start + size, Theme.Pack(Theme.Sidebar), 8 * S, ImDrawFlags.RoundCornersBottomLeft);
 
-        var logo = start + (new Vector2(18, 20) * S);
-        draw.AddRectFilled(logo, logo + (new Vector2(34, 34) * S), Theme.Pack(Theme.Gold), 8 * S);
-        ui.DrawIcon(draw, FontAwesomeIcon.Sync, logo + (new Vector2(17, 17) * S), Theme.OnAccent);
-        draw.AddText(logo + (new Vector2(44, -1) * S), Theme.Pack(Theme.Text), "Unified Hotbars");
-        draw.AddText(logo + (new Vector2(44, 17) * S), Theme.Pack(Theme.Muted), $"v{host.Version}");
+        var logo = start + (new Vector2(14, 17) * S);
+        if (host.PluginIcon is { } icon) draw.AddImage(icon, logo, logo + (new Vector2(40, 40) * S));
+        draw.AddText(logo + (new Vector2(48, 2) * S), Theme.Pack(Theme.Text), "Unified Hotbars");
+        draw.AddText(logo + (new Vector2(48, 20) * S), Theme.Pack(Theme.Muted), $"v{host.Version}");
 
         ImGui.SetCursorPosY(76 * S);
-        foreach (var (target, label, icon) in Navigation)
+        foreach (var (target, label, glyph) in Navigation)
         {
             var item = new Vector2(width - (20 * S), 36 * S);
             ImGui.SetCursorPosX(10 * S);
@@ -129,7 +128,7 @@ internal sealed class MainView
             if (selected || hovered) draw.AddRectFilled(at, at + item, Theme.Pack(selected ? Theme.Control : Theme.Card), 6 * S);
             if (selected) draw.AddRectFilled(at + (new Vector2(0, 9) * S), at + new Vector2(3 * S, item.Y - (9 * S)), Theme.Pack(Theme.Gold), 2 * S);
             var ink = selected ? Theme.Text : hovered ? Theme.Text : Theme.Muted;
-            ui.DrawIcon(draw, icon, at + (new Vector2(24, 18) * S), selected ? Theme.Gold : ink);
+            ui.DrawIcon(draw, glyph, at + (new Vector2(24, 18) * S), selected ? Theme.Gold : ink);
             draw.AddText(at + new Vector2(44 * S, (item.Y - ImGui.GetTextLineHeight()) / 2), Theme.Pack(ink), label);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (4 * S));
         }
