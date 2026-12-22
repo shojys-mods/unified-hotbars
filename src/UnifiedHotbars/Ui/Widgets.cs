@@ -114,10 +114,10 @@ internal sealed class Widgets(IUiHost host)
     }
 
     /// <summary>A button that asks once more before it acts.</summary>
-    public bool ConfirmButton(string id, string label, FontAwesomeIcon icon, string question, string confirm, bool enabled = true)
+    public bool ConfirmButton(string id, string label, FontAwesomeIcon icon, string question, string confirm, bool enabled = true, string? tooltip = null)
     {
         using var scope = ImRaii.PushId(id);
-        if (Button("open", label, icon, enabled: enabled)) ImGui.OpenPopup("confirm");
+        if (Button("open", label, icon, enabled: enabled, tooltip: tooltip)) ImGui.OpenPopup("confirm");
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * S);
         using var popup = ImRaii.Popup("confirm");
         if (!popup) return false;
@@ -126,6 +126,22 @@ internal sealed class Widgets(IUiHost host)
         ImGui.SameLine();
         if (Button("no", "Cancel") || yes) ImGui.CloseCurrentPopup();
         return yes;
+    }
+
+    /// <summary>A quiet full-width row that shows or hides the rest of a list.</summary>
+    public bool ShowMore(string id, int hidden, bool expanded)
+    {
+        var label = expanded ? "Show less" : $"Show {hidden} more";
+        var size = new Vector2(rightEdge.Peek() - ImGui.GetCursorScreenPos().X, 30 * S);
+        var (clicked, hovered, start) = Hit(id, size, true);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(start, start + size, Theme.Pack(hovered ? Theme.Control : Theme.Sidebar), 6 * S);
+        var ink = hovered ? Theme.Text : Theme.Muted;
+        var text = ImGui.CalcTextSize(label);
+        var x = start.X + ((size.X - text.X - (22 * S)) / 2);
+        DrawIcon(draw, expanded ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, new Vector2(x + (7 * S), start.Y + (size.Y / 2)), ink);
+        draw.AddText(new Vector2(x + (22 * S), start.Y + ((size.Y - text.Y) / 2)), Theme.Pack(ink), label);
+        return clicked;
     }
 
     public const float ToggleWidth = 40;

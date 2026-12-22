@@ -478,4 +478,20 @@ public sealed class SyncEngineTests : IDisposable
         var expected = push ? (Slot.Action(228), Slot.Action(211)) : (Slot.Action(227), Slot.Action(210));
         Assert.Equal(expected, (main[16, 0, 0], main[17, 0, 0]));
     }
+
+    [Fact]
+    public void The_newest_fifteen_backups_are_kept_for_each_owner()
+    {
+        for (var i = 0; i < BackupStore.Kept + 3; i++)
+        {
+            world.Backups.SaveCharacter(main.Id, new SharedState());
+            if (i < 5) world.Backups.SaveCharacter(alt.Id, new SharedState());
+            world.Wait(TimeSpan.FromSeconds(1));
+        }
+
+        var kept = world.Backups.All.Where(b => b.ContentId == main.Id).ToList();
+        Assert.Equal(BackupStore.Kept, kept.Count);
+        Assert.Equal(world.Clock.Now - TimeSpan.FromSeconds(1), kept[0].TakenAt);
+        Assert.Equal(5, world.Backups.All.Count(b => b.ContentId == alt.Id));
+    }
 }

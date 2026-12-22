@@ -22,6 +22,9 @@ internal enum Page
 /// <summary>The content of the main window: navigation on the left, one page on the right.</summary>
 internal sealed class MainView
 {
+    /// <summary>How many backups are listed before "show more".</summary>
+    private const int BackupsShown = 4;
+
     private static readonly string[] ModeLabels = ["Default", "Auto", "Push/Pull", "Off"];
     private static readonly SyncMode[] Modes = [SyncMode.Inherit, SyncMode.Auto, SyncMode.PushPull, SyncMode.Off];
 
@@ -46,6 +49,7 @@ internal sealed class MainView
     private readonly Dictionary<uint, int?> differences = [];
     private int differencesRevision = -1;
     private ulong? scope;
+    private bool showAllBackups;
 
     public MainView(IUiHost host)
     {
@@ -465,29 +469,40 @@ internal sealed class MainView
             if (ui.Button("folder", "Open data folder", FontAwesomeIcon.FolderOpen)) host.OpenFolder();
         });
 
-        ui.Card(() =>
-        {
-            ui.Heading("Backups");
-            ui.MutedText($"Made before anything is replaced. The latest {BackupStore.Kept} are kept for the shared state and for each character.");
-            var shown = Engine.Backups.All.Where(b => b.ContentId is null || b.ContentId == Engine.ContentId).ToList();
-            if (shown.Count == 0) ui.MutedText("No backups yet.");
-            Backup? restore = null;
-            foreach (var backup in shown)
-            {
-                var name = backup.ContentId is null ? "Shared state" : "This character";
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextUnformatted(name);
-                ImGui.SameLine(130 * S);
-                ImGui.TextColored(Theme.Muted, backup.TakenAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
-                ui.AlignRight(ui.ButtonWidth("Restore", FontAwesomeIcon.History));
-                var effect = backup.ContentId is null
-                    ? "Replace the shared state with this backup? The current one is backed up first."
-                    : "Put these hotbars back on this character? Jobs that sync automatically will share them.";
-                if (ui.ConfirmButton(backup.Path, "Restore", FontAwesomeIcon.History, effect, "Restore")) restore = backup;
-            }
+        ui.Card(DrawBackups);
+    }
 
-            if (restore is not null) Engine.Restore(restore);
-        });
+    private void DrawBackups()
+    {
+        var all = Engine.Backups.All;
+        ui.Heading(all.Count == 0 ? "Backups" : $"Backups ({all.Count})");
+        ui.MutedText($"Made before anything is replaced. Up to {BackupStore.Kept} are kept for the shared state, and up to {BackupStore.Kept} for each character.");
+        if (all.Count == 0) ui.MutedText("No backups yet.");
+
+        Backup? restore = null;
+        foreach (var backup in showAllBackups ? all : all.Take(BackupsShown))
+        {
+            var name = backup.ContentId switch
+            {
+                null => "Shared state",
+                { } id when Settings.Characters.TryGetValue(id, out var character) => FullName(character),
+                _ => "Another character",
+            };
+            var possible = backup.ContentId is null || backup.ContentId == Engine.ContentId;
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, backup.TakenAt.ToLocalTime().ToString("G", CultureInfo.CurrentCulture));
+            ImGui.SameLine(190 * S);
+            ImGui.TextUnformatted(name);
+            ui.AlignRight(ui.ButtonWidth("Restore", FontAwesomeIcon.History));
+            var effect = backup.ContentId is null
+                ? "Replace the shared state with this backup? The current one is backed up first."
+                : "Put these hotbars back on this character? Jobs that sync automatically will share them.";
+            if (ui.ConfirmButton(backup.Path, "Restore", FontAwesomeIcon.History, effect, "Restore", possible, possible ? null : "Log in to this character to restore it."))
+                restore = backup;
+        }
+
+        if (all.Count > BackupsShown && ui.ShowMore("more", all.Count - BackupsShown, showAllBackups)) showAllBackups = !showAllBackups;
+        if (restore is not null) Engine.Restore(restore);
     }
 
     private void Change(Action change)
