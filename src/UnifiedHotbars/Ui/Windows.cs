@@ -23,7 +23,11 @@ internal sealed class MainWindow : Window
 
     public override void PostDraw() => theme?.Dispose();
 
-    public override void Draw() => view.Draw();
+    public override void Draw()
+    {
+        Theme.SealTitleBar();
+        view.Draw();
+    }
 }
 
 /// <summary>Asks a question on its own when the main window is closed, for example at login.</summary>
@@ -63,6 +67,7 @@ internal sealed class QuestionWindow : Window
 
     public override void Draw()
     {
+        Theme.SealTitleBar();
         var scale = Theme.Scale;
         var asked = Asked;
         ImGui.SetCursorPos(ImGui.GetCursorPos() + (new Vector2(18, 16) * scale));

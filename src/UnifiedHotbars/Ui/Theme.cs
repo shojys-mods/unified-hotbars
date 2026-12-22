@@ -74,6 +74,22 @@ internal static class Theme
         return new Both(colours, styles);
     }
 
+    /// <summary>
+    /// Fills the join under the title bar. Call first when drawing a window. ImGui softens the edges of the
+    /// title bar and the body, so when they meet part way through a pixel the game shows through both.
+    /// </summary>
+    public static void SealTitleBar()
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var start = ImGui.GetWindowPos();
+        var join = start.Y + ImGui.GetFrameHeight();
+        var min = new Vector2(start.X + 1, MathF.Floor(join) - 1);
+        var max = new Vector2(start.X + ImGui.GetWindowWidth() - 1, MathF.Ceiling(join));
+        draw.PushClipRect(min, max, false);
+        draw.AddRectFilled(min, max, Pack(Sidebar));
+        draw.PopClipRect();
+    }
+
     private static Vector4 Rgb(uint hex) => new((hex >> 16 & 0xFF) / 255f, (hex >> 8 & 0xFF) / 255f, (hex & 0xFF) / 255f, 1f);
 
     private sealed class Both(IDisposable first, IDisposable second) : IDisposable
