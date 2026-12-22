@@ -457,4 +457,25 @@ public sealed class SyncEngineTests : IDisposable
         Assert.Equal(writes, world.Gateway.Writes);
         Assert.Equal(file, File.ReadAllText(world.StatePath));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edit_just_before_a_manual_sync_is_not_missed(bool push)
+    {
+        world.Settings.Character(main.Id).GathererSync = true;
+        main[16, 0, 0] = Slot.Action(227);
+        main[17, 0, 0] = Slot.Action(210);
+        world.Login(main);
+        world.Engine.Push();
+        world.Settle();
+
+        main[16, 0, 0] = Slot.Action(228);
+        if (push) world.Engine.Push();
+        else world.Engine.Pull();
+        world.Settle();
+
+        var expected = push ? (Slot.Action(228), Slot.Action(211)) : (Slot.Action(227), Slot.Action(210));
+        Assert.Equal(expected, (main[16, 0, 0], main[17, 0, 0]));
+    }
 }

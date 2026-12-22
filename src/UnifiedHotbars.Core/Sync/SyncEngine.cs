@@ -18,7 +18,18 @@ public enum SyncQuestion
     MatchShareFlags,
 }
 
-public sealed record Activity(DateTimeOffset At, string Text, bool IsProblem);
+public enum ActivityLevel
+{
+    /// <summary>Routine: worth listing, but not worth interrupting the player for.</summary>
+    Quiet,
+    Notable,
+    Problem,
+}
+
+public sealed record Activity(DateTimeOffset At, string Text, ActivityLevel Level)
+{
+    public bool IsProblem => Level == ActivityLevel.Problem;
+}
 
 /// <summary>
 /// Decides what moves between the logged-in character and the shared state, and when.
@@ -109,7 +120,7 @@ public sealed class SyncEngine(
             return;
         }
 
-        PullBars(session, state, Bars(session, mode => mode != SyncMode.Off, target));
+        PullBars(session, state, Bars(session, mode => mode != SyncMode.Off, target), true);
         session.CheckShareFlags = true;
     });
 
@@ -312,7 +323,7 @@ public sealed class SyncEngine(
             return saved > 0;
         });
         if (!usable) s.Reconciled.Clear();
-        else if (saved > 0) Log($"Saved {Count(saved, "change")} to the shared state.");
+        else if (saved > 0) Log($"Saved {Count(saved, "change")} to the shared state.", quiet: true);
     }
 
     private void NoticeShareFlags(Session s)
@@ -398,6 +409,8 @@ public sealed class SyncEngine(
     private void PushBars(Session s, List<BarKey> bars, bool requested)
     {
         var current = gateway.Read();
+        s.Unsettled ??= current; // Reading hides any very recent edit from the next tick, so have it look anyway.
+
         // A job with nothing on any bar has never been set up here, so it has nothing worth sharing.
         var filled = bars.Where(b => b.Group.IsShared || !current.IsGroupEmpty(b.Group)).ToList();
         if (filled.Count == 0)
@@ -425,11 +438,12 @@ public sealed class SyncEngine(
         }
 
         s.Reconciled.UnionWith(bars);
-        Log($"Saved {Count(filled.Count, "bar")} to the shared state.");
+        Log($"Saved {Count(filled.Count, "bar")} to the shared state.", quiet: !requested);
     }
 
-    private void PullBars(Session s, SharedState state, List<BarKey> bars)
+    private void PullBars(Session s, SharedState state, List<BarKey> bars, bool requested = false)
     {
+        s.Baseline = gateway.Read(); // Edits since the last tick must be compared too.
         var changes = PlanPull(s, state, bars);
         if (changes.Count > 0)
         {
@@ -453,7 +467,8 @@ public sealed class SyncEngine(
         s.Baseline = gateway.Read();
         s.Unsettled = null;
         s.Reconciled.UnionWith(bars);
-        Log(changes.Count == 0 ? "Already up to date with the shared state." : $"Updated {Count(changes.Count, "slot")} from the shared state.");
+        if (changes.Count > 0) Log($"Updated {Count(changes.Count, "slot")} from the shared state.");
+        else Log("Already up to date with the shared state.", quiet: !requested);
     }
 
     private List<SlotChange> PlanPull(Session s, SharedState state, IEnumerable<BarKey> bars)
@@ -540,10 +555,11 @@ public sealed class SyncEngine(
         }
     }
 
-    private void Log(string text, bool isProblem = false)
+    private void Log(string text, bool isProblem = false, bool quiet = false)
     {
         Revision++;
-        var entry = new Activity(clock.GetUtcNow(), text, isProblem);
+        var level = isProblem ? ActivityLevel.Problem : quiet ? ActivityLevel.Quiet : ActivityLevel.Notable;
+        var entry = new Activity(clock.GetUtcNow(), text, level);
         if (isProblem && activity.First?.Value is { IsProblem: true } last && last.Text == text) return;
         activity.AddFirst(entry);
         if (activity.Count > ActivityLimit) activity.RemoveLast();
