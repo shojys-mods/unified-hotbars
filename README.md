@@ -16,6 +16,7 @@ step between your characters.
 - **Hotbars**: pick which bars take part. PvP hotbars are optional and off to begin with.
 - **Characters**: any character can have its own job and hotbar rules.
 - **Gatherer sync**: keeps a character's Miner and Botanist hotbars the same, swapping in equivalent actions.
+- **Crafter sync**: does the same for all crafters, or only the ones you choose.
 - **Data**: export and import the shared file, and restore backups.
 
 Commands: `/uhb` opens the window, `/uhb push` saves, `/uhb pull` loads.
@@ -27,7 +28,8 @@ Commands: `/uhb` opens the window, `/uhb push` saves, `/uhb pull` loads.
 - Gearset slots find the first gearset for the same job. If there is none, the slot is left alone.
 - Individual macros belong to one character, so their slots are left alone. Shared macros sync.
 - Jobs a character has not unlocked are neither saved nor changed. They are filled in when unlocked.
-- A backup is made before a character's hotbars are replaced.
+- A backup is made before a character's hotbars are replaced. Restoring one whose gatherers or crafters differ turns
+  that sync off, so that it does not undo the restore.
 
 ## Building
 

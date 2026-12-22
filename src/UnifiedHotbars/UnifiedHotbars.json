@@ -3,7 +3,7 @@
   "Name": "Unified Hotbars",
   "InternalName": "UnifiedHotbars",
   "Punchline": "Keep hotbars in step between your characters.",
-  "Description": "Synchronises hotbars and cross hotbars between characters: automatically, for chosen characters only, or when you press a button. Choose a mode for each job, pick which bars take part, keep Miner and Botanist matching with equivalent actions, and export your hotbars to use on another machine.",
-  "Tags": ["hotbar", "hotbars", "crossbar", "sync", "alts", "gatherer"],
+  "Description": "Synchronises hotbars and cross hotbars between characters: automatically, for chosen characters only, or when you press a button. Choose a mode for each job, pick which bars take part, keep gatherers and crafters matching with equivalent actions, and export your hotbars to use on another machine.",
+  "Tags": ["hotbar", "hotbars", "crossbar", "sync", "alts", "gatherer", "crafter"],
   "ApplicableVersion": "any"
 }

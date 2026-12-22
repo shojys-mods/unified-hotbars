@@ -26,6 +26,10 @@ internal interface IUiHost
     bool ShowNotifications { get; set; }
     string Version { get; }
     IReadOnlyList<JobInfo> Jobs { get; }
+
+    /// <summary>The job the logged-in character is on now.</summary>
+    uint CurrentJob { get; }
+
     ImFontPtr IconFont { get; }
 
     /// <summary>The plugin's own icon, or null while it is loading.</summary>

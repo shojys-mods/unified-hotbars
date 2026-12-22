@@ -48,6 +48,8 @@ internal sealed class MainView
     private readonly QuestionPanel question;
     private readonly Dictionary<uint, int?> differences = [];
     private int differencesRevision = -1;
+    private readonly HashSet<uint> chosenCrafters = [];
+    private uint sourceCrafter;
     private ulong? scope;
     private bool showAllBackups;
 
@@ -407,6 +409,7 @@ internal sealed class MainView
                 if (ui.Toggle("auto", "Sync automatically", character.AutoSync, semi ? null : "Only used in semi-auto mode.", semi))
                     Change(() => character.AutoSync = !character.AutoSync);
                 DrawGathererSync(character, here);
+                DrawCrafterSync(character, here);
                 if (ui.Toggle("own", "Use its own rules", character.OwnRules is not null, "Gives this character separate job and hotbar choices, starting from a copy of everyone's."))
                 {
                     Change(() => character.OwnRules = character.OwnRules is null ? Settings.Rules.Clone() : null);
@@ -444,6 +447,87 @@ internal sealed class MainView
             ImGui.CloseCurrentPopup();
         }
     }
+
+    private void DrawCrafterSync(CharacterSettings character, bool here)
+    {
+        var on = character.CrafterSync;
+        var possible = here || on;
+        const string text = "Keeps your crafters the same, using each job's version of every skill. You choose which ones.";
+        if (ui.Toggle("crafter", "Crafter sync", on, possible ? text : $"{text} Log in to this character to turn it on.", possible))
+        {
+            if (on) Change(() => character.CrafterSync = false);
+            else OpenCrafters(character);
+        }
+
+        if (on)
+        {
+            var draw = ImGui.GetWindowDrawList();
+            var picture = 24 * S;
+            foreach (var job in CrafterActions.Jobs.Where(j => !character.CraftersLeftOut.Contains(j)))
+            {
+                var at = ImGui.GetCursorScreenPos() + new Vector2(0, 4 * S);
+                if (host.JobIcon(job) is { } icon) draw.AddImage(icon, at, at + new Vector2(picture, picture));
+                ImGui.Dummy(new Vector2(picture, 32 * S));
+                ui.Tooltip(JobName(job));
+                ImGui.SameLine(0, 4 * S);
+            }
+
+            ImGui.SameLine(0, 12 * S);
+            if (ui.Button("change", "Change crafters", FontAwesomeIcon.PencilAlt, enabled: here, tooltip: here ? null : "Log in to this character to change them.")) OpenCrafters(character);
+        }
+
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * S);
+        using var popup = ImRaii.Popup("crafters");
+        if (popup) DrawCrafterChoice();
+    }
+
+    private void OpenCrafters(CharacterSettings character)
+    {
+        chosenCrafters.Clear();
+        chosenCrafters.UnionWith(CrafterActions.Jobs.Where(j => !character.CraftersLeftOut.Contains(j)));
+        sourceCrafter = host.CurrentJob;
+        ImGui.OpenPopup("crafters");
+    }
+
+    /// <summary>Which crafters take part is chosen before anything is replaced.</summary>
+    private void DrawCrafterChoice()
+    {
+        using var wrap = ImRaii.TextWrapPos(364 * S);
+        ui.Heading("Crafters to match");
+        foreach (var job in CrafterActions.Jobs)
+        {
+            using var id = ImRaii.PushId("match");
+            if (job > CrafterActions.FirstJob) ImGui.SameLine(0, 6 * S);
+            var note = Engine.IsUnlocked(job) ? "" : ". Not unlocked yet, so it is filled in when it is.";
+            if (!ui.JobChip(job, chosenCrafters.Contains(job), JobName(job) + note)) continue;
+            if (!chosenCrafters.Remove(job)) chosenCrafters.Add(job);
+        }
+
+        bool CanStart(uint job) => chosenCrafters.Contains(job) && Engine.IsUnlocked(job);
+        if (!CanStart(sourceCrafter)) sourceCrafter = CrafterActions.Jobs.FirstOrDefault(CanStart);
+        ui.Heading("Start from");
+        foreach (var job in CrafterActions.Jobs)
+        {
+            using var id = ImRaii.PushId("source");
+            if (job > CrafterActions.FirstJob) ImGui.SameLine(0, 6 * S);
+            if (ui.JobChip(job, job == sourceCrafter, JobName(job), CanStart(job))) sourceCrafter = job;
+        }
+
+        var ready = sourceCrafter != 0 && chosenCrafters.Count > 1;
+        ui.MutedText(ready
+            ? $"The other crafters' hotbars are replaced with {JobName(sourceCrafter)}'s. A backup is made first."
+            : "Choose at least two crafters, including one you have unlocked.");
+        if (ui.Button("apply", $"Match {chosenCrafters.Count} crafters", FontAwesomeIcon.Check, true, ready))
+        {
+            Change(() => Engine.EnableCrafterSync(sourceCrafter, chosenCrafters));
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ui.Button("cancel", "Cancel")) ImGui.CloseCurrentPopup();
+    }
+
+    private string JobName(uint job) => host.Jobs.FirstOrDefault(j => j.Id == job)?.Name ?? "";
 
     private void DrawData()
     {
@@ -501,7 +585,7 @@ internal sealed class MainView
         }
 
         if (all.Count > BackupsShown && ui.ShowMore("more", all.Count - BackupsShown, showAllBackups)) showAllBackups = !showAllBackups;
-        if (restore is not null) Engine.Restore(restore);
+        if (restore is not null) Change(() => Engine.Restore(restore));
     }
 
     private void Change(Action change)

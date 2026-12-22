@@ -22,6 +22,8 @@ flowchart LR
   character overwriting the shared state when automatic sync is switched on.
 - Nothing is shared when several jobs lose all their hotbars at once, or while the game fills in defaults
   for a newly unlocked job.
+- Gatherers and crafters use the same matching. `CharacterSettings.MatchingJobs` says which jobs go together, and
+  `GathererActions` and `CrafterActions` translate between them. An edit to one is written to the rest.
 - Several game clients may share the file. Each change re-reads it and replaces it whole, under a lock.
 
 ## Game details
@@ -35,4 +37,6 @@ Confirmed by reading the game's code in December 2026. Check them again if a pat
 - With `isPvpSlot`, `WriteSavedSlot` writes to the PvE set of a job that has no PvP set. `GameHotbars`
   never asks it to.
 - Slot type 0 means empty. ID 0 does not: it is the first gearset, or the first individual macro.
+- Crafting skills are split over two sheets: most are slot type 9 (CraftAction), and buffs such as Great Strides are
+  type 1 (Action). Each crafter has its own IDs, not always in job order. New skills must be added to `CrafterActions`.
 - Macro IDs are `set * 256 + number`, where set 1 is the shared macros.

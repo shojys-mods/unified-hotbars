@@ -213,6 +213,22 @@ internal sealed class Widgets(IUiHost host)
         return clicked;
     }
 
+    /// <summary>A job's icon in a square that is either on or off.</summary>
+    public bool JobChip(uint job, bool on, string tooltip, bool enabled = true)
+    {
+        var size = new Vector2(38, 38) * S;
+        var (clicked, hovered, start) = Hit($"job{job}", size, enabled);
+        var draw = ImGui.GetWindowDrawList();
+        var alpha = enabled ? 1f : 0.4f;
+        draw.AddRectFilled(start, start + size, on ? Theme.Pack(Theme.Gold, hovered ? 0.32f : 0.2f) : Theme.Pack(hovered ? Theme.Control : Theme.Sidebar), 6 * S);
+        draw.AddRect(start, start + size, Theme.Pack(on ? Theme.Gold : Theme.Border, on ? 0.8f * alpha : 1f), 6 * S);
+        var inset = new Vector2(6, 6) * S;
+        if (host.JobIcon(job) is { } icon)
+            draw.AddImage(icon, start + inset, start + size - inset, Vector2.Zero, Vector2.One, Theme.Pack(Vector4.One, on ? alpha : enabled ? 0.65f : 0.25f));
+        Tooltip(tooltip);
+        return clicked;
+    }
+
     public float PillWidth(string label) => ImGui.CalcTextSize(label).X + (18 * S);
 
     public void Pill(string label, Vector4 colour)

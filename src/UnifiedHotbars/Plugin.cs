@@ -70,6 +70,7 @@ public sealed class Plugin : IDalamudPlugin, IUiHost
     SyncSettings IUiHost.Settings => configuration.Sync;
     string IUiHost.Version => typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "";
     IReadOnlyList<JobInfo> IUiHost.Jobs => jobs;
+    uint IUiHost.CurrentJob => Svc.PlayerState.ClassJob.RowId;
     ImFontPtr IUiHost.IconFont => UiBuilder.IconFont;
 
     bool IUiHost.ShowNotifications
