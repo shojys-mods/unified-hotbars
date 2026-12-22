@@ -621,4 +621,26 @@ public sealed class SyncEngineTests : IDisposable
         Assert.Equal(writes, world.Gateway.Writes);
         Assert.Equal(backups, world.Backups.All.Count);
     }
+
+    [Fact]
+    public void Restoring_the_backup_from_before_crafter_sync_undoes_it()
+    {
+        var crafter = Crafter();
+        world.Settings.Character(crafter.Id).GathererSync = true;
+        crafter[8, 0, 0] = Craft(100001);
+        crafter[9, 0, 0] = Craft(100016);
+        world.Login(crafter);
+        world.Engine.EnableCrafterSync(8, AllCrafters);
+        world.Settle();
+        Assert.Equal(Craft(100015), crafter[9, 0, 0]);
+
+        world.Engine.Restore(world.Backups.All.First(b => b.ContentId == crafter.Id));
+        world.Settle();
+
+        Assert.Equal(Craft(100001), crafter[8, 0, 0]);
+        Assert.Equal(Craft(100016), crafter[9, 0, 0]);
+        Assert.Equal(Slot.Empty, crafter[10, 0, 0]);
+        Assert.False(world.Settings.Character(crafter.Id).CrafterSync);
+        Assert.True(world.Settings.Character(crafter.Id).GathererSync);
+    }
 }

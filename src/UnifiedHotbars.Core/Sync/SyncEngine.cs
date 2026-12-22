@@ -213,7 +213,10 @@ public sealed class SyncEngine(
         });
     }
 
-    /// <summary>Puts a backup back. A character backup counts as an edit, so automatic sync shares it.</summary>
+    /// <summary>
+    /// Puts a backup back. A character backup counts as an edit, so automatic sync shares it. This may turn
+    /// off gatherer or crafter sync, so save the settings afterwards.
+    /// </summary>
     public void Restore(Backup backup) => Guard(() =>
     {
         var text = File.ReadAllText(backup.Path);
@@ -236,9 +239,30 @@ public sealed class SyncEngine(
         }
 
         BackUpCharacter(session);
+        foreach (var change in changes) current[change.Key] = change.Value;
+        StopMatchingIfDifferent(session, current);
         gateway.Write(changes);
         Log($"Restored {Count(changes.Count, "slot")} from a backup.");
     });
+
+    /// <summary>Otherwise matching would copy one restored job over the others and undo the restore.</summary>
+    private void StopMatchingIfDifferent(Session s, HotbarSnapshot restored)
+    {
+        var character = settings.Character(s.ContentId);
+        if (Differs(GathererActions.Miner))
+        {
+            character.GathererSync = false;
+            Log("Turned off gatherer sync, because these jobs differ in the backup.");
+        }
+
+        if (Differs(CrafterActions.Jobs.FirstOrDefault(j => Partners(s, new GroupKey(j)).Count > 0)))
+        {
+            character.CrafterSync = false;
+            Log("Turned off crafter sync, because these jobs differ in the backup.");
+        }
+
+        bool Differs(uint job) => PlanMatch(restored, new GroupKey(job), Partners(s, new GroupKey(job))).Count > 0;
+    }
 
     private void BeginSession()
     {
@@ -575,7 +599,7 @@ public sealed class SyncEngine(
     {
         var current = gateway.Read();
         var state = new SharedState { Kind = StateKind.Character, ShareFlags = gateway.ShareFlags };
-        foreach (var group in current.Groups.Where(g => !current.IsGroupEmpty(g)))
+        foreach (var group in current.Groups) // Empty ones too, so that a restore can empty them again.
         for (var i = 0; i < HotbarLayout.Bars; i++)
             state.SetBar(new BarKey(group, i), current.GetBar(new BarKey(group, i)), clock.GetUtcNow(), "");
         backups.SaveCharacter(s.ContentId, state);
