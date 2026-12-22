@@ -165,16 +165,36 @@ public sealed class SyncEngine(
         return bars.Count == 0 ? null : PlanPull(session, state, bars).Count;
     }
 
+    /// <summary>Whether the logged-in character has a job. Matching only involves jobs it has.</summary>
+    public bool IsUnlocked(uint job) => session?.Unlocked.Contains(job) == true;
+
     /// <summary>Turns gatherer sync on, making the other gatherer match <paramref name="source"/>.</summary>
     public void EnableGathererSync(uint source) => Guard(() =>
     {
         if (session is null) return;
         settings.Character(session.ContentId).GathererSync = true;
-        BackUpCharacter(session);
-        // The baseline stays as it was, so the next tick sees these as edits and shares them.
-        gateway.Write(PlanAlign(session, gateway.Read(), new GroupKey(source)));
+        MatchOthersTo(session, source);
         Log(source == GathererActions.Miner ? "Botanist now matches Miner." : "Miner now matches Botanist.");
     });
+
+    /// <summary>Turns crafter sync on, making the chosen crafters match <paramref name="source"/>, which must be one of them.</summary>
+    public void EnableCrafterSync(uint source, IReadOnlySet<uint> crafters) => Guard(() =>
+    {
+        if (session is null || !crafters.Contains(source)) return;
+        var character = settings.Character(session.ContentId);
+        character.CrafterSync = true;
+        character.CraftersLeftOut = [.. CrafterActions.Jobs.Where(j => !crafters.Contains(j))];
+        MatchOthersTo(session, source);
+        Log($"{crafters.Count} crafters now have matching hotbars.");
+    });
+
+    private void MatchOthersTo(Session s, uint source)
+    {
+        BackUpCharacter(s);
+        // The baseline stays as it was, so the next tick sees these as edits and shares them.
+        var group = new GroupKey(source);
+        gateway.Write(PlanMatch(gateway.Read(), group, Partners(s, group)));
+    }
 
     /// <summary>Replaces the shared state with an imported one.</summary>
     /// <exception cref="FormatException">The text is not a shared state.</exception>
@@ -242,15 +262,17 @@ public sealed class SyncEngine(
 
     private void NoticeUnlocks(Session s)
     {
-        var filled = new List<SlotChange>();
+        var unlocked = new List<GroupKey>();
         foreach (var group in s.Baseline.Groups)
         {
             if (s.Unlocked.Contains(group.JobId) || !gateway.IsJobUnlocked(group.JobId)) continue;
             s.Unlocked.Add(group.JobId);
             s.GraceUntil[group.JobId] = clock.GetUtcNow() + UnlockGrace;
+            unlocked.Add(group);
             Revision++;
-            if (GathererSyncApplies(s, group)) filled.AddRange(PlanAlign(s, s.Baseline, GathererActions.Other(group)));
         }
+
+        var filled = unlocked.SelectMany(g => PlanFill(s, s.Baseline, g)).ToList();
 
         if (filled.Count == 0) return;
         gateway.Write(filled);
@@ -287,8 +309,7 @@ public sealed class SyncEngine(
         s.Reconciled.RemoveWhere(b => graced.Contains(b.Group));
 
         var mirrored = PlanMirror(s, edits, current);
-        foreach (var group in graced.Where(g => GathererSyncApplies(s, g)))
-            mirrored.AddRange(PlanAlign(s, current, GathererActions.Other(group)));
+        mirrored.AddRange(graced.SelectMany(g => PlanFill(s, current, g)));
         if (mirrored.Count > 0)
         {
             gateway.Write(mirrored);
@@ -368,9 +389,9 @@ public sealed class SyncEngine(
             var justUnlocked = bars.Where(b => InGrace(s, b.Group.JobId) && state.Bar(b) is not null).ToList();
             if (justUnlocked.Count > 0)
             {
-                // With gatherer sync the new gatherer was just filled from the other one.
-                s.Reconciled.UnionWith(justUnlocked.Where(b => GathererSyncApplies(s, b.Group)));
-                PullBars(s, state, justUnlocked.Where(b => !GathererSyncApplies(s, b.Group)).ToList());
+                // A job that matches others was just filled from one of them.
+                s.Reconciled.UnionWith(justUnlocked.Where(b => FillSource(s, b.Group) is not null));
+                PullBars(s, state, justUnlocked.Where(b => FillSource(s, b.Group) is null).ToList());
             }
 
             var differing = PlanPull(s, state, UnreconciledBars(s)).Select(c => c.Key.Bar).ToHashSet();
@@ -444,24 +465,27 @@ public sealed class SyncEngine(
     private void PullBars(Session s, SharedState state, List<BarKey> bars, bool requested = false)
     {
         s.Baseline = gateway.Read(); // Edits since the last tick must be compared too.
-        var changes = PlanPull(s, state, bars);
+        var result = gateway.Read();
+        foreach (var change in PlanPull(s, state, bars)) result[change.Key] = change.Value;
+
+        // The shared state may come from characters that do not match these jobs. The newest one wins.
+        var newest = bars.Where(b => state.Bar(b) is not null).Select(b => b.Group).Distinct()
+            .OrderByDescending(g => state.Groups[g].UpdatedAt).ThenBy(g => g.JobId);
+        var matched = new HashSet<GroupKey>();
+        foreach (var group in newest)
+        {
+            var partners = Partners(s, group);
+            if (partners.Count == 0 || !matched.Add(group)) continue;
+            matched.UnionWith(partners);
+            foreach (var change in PlanMatch(result, group, partners)) result[change.Key] = change.Value;
+        }
+
+        // Only the end result is written, so jobs that already match are not rewritten at each login.
+        var changes = s.Baseline.ChangesTo(result);
         if (changes.Count > 0)
         {
             BackUpCharacter(s);
             gateway.Write(changes);
-        }
-
-        var pulled = bars.Where(b => GathererSyncApplies(s, b.Group) && state.Bar(b) is not null).Select(b => b.Group).Distinct().ToList();
-        if (pulled.Count > 0)
-        {
-            // The shared state may come from characters without gatherer sync. The newer half wins.
-            var source = pulled.OrderByDescending(g => state.Groups[g].UpdatedAt).ThenBy(g => g.JobId).First();
-            var align = PlanAlign(s, gateway.Read(), source);
-            if (align.Count > 0)
-            {
-                if (changes.Count == 0) BackUpCharacter(s);
-                gateway.Write(align);
-            }
         }
 
         s.Baseline = gateway.Read();
@@ -487,45 +511,61 @@ public sealed class SyncEngine(
         return changes;
     }
 
-    /// <summary>What to write to the other gatherer after these slots were edited.</summary>
+    /// <summary>What to write to the matching jobs after these slots were edited.</summary>
     private List<SlotChange> PlanMirror(Session s, List<SlotKey> edits, HotbarSnapshot current)
     {
         var result = new List<SlotChange>();
         var handled = new HashSet<SlotKey>();
-        foreach (var key in edits.Where(k => GathererSyncApplies(s, k.Bar.Group)))
+        foreach (var key in edits)
         {
-            var other = key with { Bar = key.Bar with { Group = GathererActions.Other(key.Bar.Group) } };
-            handled.Add(key);
-            if (handled.Contains(other)) continue;
-            var value = GathererActions.Translate(current[key]);
-            if (current[other] != value) result.Add(new SlotChange(other, value));
+            // When one position changed on several matching jobs, the first one speaks for all of them.
+            if (!handled.Add(key)) continue;
+            foreach (var partner in Partners(s, key.Bar.Group))
+            {
+                var other = key with { Bar = key.Bar with { Group = partner } };
+                handled.Add(other);
+                var value = Translate(current[key], partner);
+                if (current[other] != value) result.Add(new SlotChange(other, value));
+            }
         }
 
         return result;
     }
 
-    /// <summary>What to write so that the other gatherer matches all of <paramref name="source"/>.</summary>
-    private static List<SlotChange> PlanAlign(Session s, HotbarSnapshot current, GroupKey source)
+    /// <summary>What to write so that other jobs match all of <paramref name="source"/>.</summary>
+    private static List<SlotChange> PlanMatch(HotbarSnapshot current, GroupKey source, IEnumerable<GroupKey> targets)
     {
-        var other = GathererActions.Other(source);
         var result = new List<SlotChange>();
-        if (!s.Unlocked.Contains(source.JobId) || !s.Unlocked.Contains(other.JobId)) return result;
+        foreach (var target in targets)
         for (var bar = 0; bar < HotbarLayout.Bars; bar++)
         for (var slot = 0; slot < HotbarLayout.Slots; slot++)
         {
-            var value = GathererActions.Translate(current[new SlotKey(new BarKey(source, bar), slot)]);
-            var key = new SlotKey(new BarKey(other, bar), slot);
+            var value = Translate(current[new SlotKey(new BarKey(source, bar), slot)], target);
+            var key = new SlotKey(new BarKey(target, bar), slot);
             if (current[key] != value) result.Add(new SlotChange(key, value));
         }
 
         return result;
     }
 
-    private bool GathererSyncApplies(Session s, GroupKey group) =>
-        GathererActions.IsGatherer(group)
-        && settings.Character(s.ContentId).GathererSync
-        && s.Unlocked.Contains(GathererActions.Miner)
-        && s.Unlocked.Contains(GathererActions.Botanist);
+    /// <summary>What to write to fill a newly unlocked job from one that it matches.</summary>
+    private List<SlotChange> PlanFill(Session s, HotbarSnapshot current, GroupKey group) =>
+        FillSource(s, group) is { } source ? PlanMatch(current, source, [group]) : [];
+
+    private GroupKey? FillSource(Session s, GroupKey group) =>
+        Partners(s, group).Where(g => !InGrace(s, g.JobId)).Select(g => (GroupKey?)g).FirstOrDefault();
+
+    /// <summary>The unlocked jobs whose hotbars must match this one's. PvP hotbars never match others.</summary>
+    private List<GroupKey> Partners(Session s, GroupKey group) =>
+        group.PvP || !s.Unlocked.Contains(group.JobId)
+            ? []
+            : settings.Character(s.ContentId).MatchingJobs(group.JobId)
+                .Where(j => j != group.JobId && s.Unlocked.Contains(j))
+                .Select(j => new GroupKey(j))
+                .ToList();
+
+    private static Slot Translate(Slot slot, GroupKey target) =>
+        CrafterActions.IsCrafter(target.JobId) ? CrafterActions.Translate(slot, target.JobId) : GathererActions.Translate(slot);
 
     private bool InGrace(Session s, uint job) => s.GraceUntil.TryGetValue(job, out var until) && clock.GetUtcNow() < until;
 

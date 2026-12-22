@@ -43,10 +43,6 @@ public static class GathererActions
     private static readonly Dictionary<uint, uint> Swap =
         Pairs.Concat(Pairs.Select(p => (p.Botanist, p.Miner))).ToDictionary(p => p.Item1, p => p.Item2);
 
-    public static bool IsGatherer(GroupKey group) => !group.PvP && group.JobId is Miner or Botanist;
-
-    public static GroupKey Other(GroupKey group) => new(group.JobId == Miner ? Botanist : Miner);
-
     /// <summary>
     /// Translates a slot to the other job. It swaps both ways, because one bar may hold both halves of a
     /// pair (Truth of Mountains beside Truth of Forests) and neither may be lost.

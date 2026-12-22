@@ -31,7 +31,7 @@ internal sealed class FakeCharacter(ulong id, string name, params uint[] jobs)
 
 internal sealed class FakeGateway : IHotbarGateway
 {
-    public static readonly uint[] AllJobs = [0, 16, 17, 22, 39, 40];
+    public static readonly uint[] AllJobs = [0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 22, 39, 40];
 
     private Dictionary<SlotKey, Slot> lastRead = [];
 

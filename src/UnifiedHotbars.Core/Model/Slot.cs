@@ -8,6 +8,7 @@ public readonly record struct Slot(byte Type, uint Id)
 {
     public const byte ActionType = 1;
     public const byte MacroType = 7;
+    public const byte CraftActionType = 9;
     public const byte GearsetType = 15;
 
     /// <summary>Never used by the game. Marks a shared-state slot that each character keeps to itself.</summary>

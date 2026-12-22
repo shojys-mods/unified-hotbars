@@ -494,4 +494,131 @@ public sealed class SyncEngineTests : IDisposable
         Assert.Equal(world.Clock.Now - TimeSpan.FromSeconds(1), kept[0].TakenAt);
         Assert.Equal(5, world.Backups.All.Count(b => b.ContentId == alt.Id));
     }
+
+    private static Slot Craft(uint id) => new(Slot.CraftActionType, id);
+
+    private static HashSet<uint> AllCrafters => [.. CrafterActions.Jobs];
+
+    private FakeCharacter Crafter(params uint[] jobs) => new(3, "Crafter", jobs.Length > 0 ? jobs : [.. CrafterActions.Jobs]);
+
+    [Fact]
+    public void Crafter_sync_mirrors_an_edit_to_every_crafter()
+    {
+        var crafter = Crafter();
+        world.Settings.Character(crafter.Id).CrafterSync = true;
+        world.Login(crafter);
+        crafter[12, 0, 0] = Slot.Action(265);
+        crafter[12, 0, 1] = Craft(100045);
+        crafter[12, 0, 2] = new Slot(Slot.MacroType, 5);
+        world.Settle();
+        Assert.Equal(Slot.Action(264), crafter[13, 0, 0]);
+        Assert.Equal(Slot.Action(265), crafter[12, 0, 0]);
+        foreach (var job in CrafterActions.Jobs)
+        {
+            Assert.Equal(CrafterActions.Translate(Craft(100045), job), crafter[job, 0, 1]);
+            Assert.Equal(new Slot(Slot.MacroType, 5), crafter[job, 0, 2]);
+        }
+    }
+
+    [Fact]
+    public void Enabling_crafter_sync_for_some_leaves_the_others_alone()
+    {
+        var crafter = Crafter();
+        crafter[8, 0, 0] = Craft(100001);
+        foreach (var job in CrafterActions.Jobs.Skip(1)) crafter[job, 0, 0] = Slot.Action(1);
+        world.Login(crafter);
+
+        world.Engine.EnableCrafterSync(8, new HashSet<uint> { 8, 9, 15 });
+        world.Settle();
+        Assert.Equal(Craft(100015), crafter[9, 0, 0]);
+        Assert.Equal(Craft(100105), crafter[15, 0, 0]);
+        Assert.Equal(Slot.Action(1), crafter[10, 0, 0]);
+
+        crafter[10, 1, 0] = Craft(100030);
+        crafter[15, 2, 0] = Craft(100105);
+        world.Settle();
+        Assert.Equal(Slot.Empty, crafter[8, 1, 0]);
+        Assert.Equal(Craft(100001), crafter[8, 2, 0]);
+        Assert.Equal(Slot.Empty, crafter[10, 2, 0]);
+        Assert.Contains(world.Backups.All, b => b.ContentId == crafter.Id);
+    }
+
+    [Fact]
+    public void Crafters_do_not_affect_gatherers()
+    {
+        world.Settings.Character(3).CrafterSync = true;
+        world.Settings.Character(3).GathererSync = true;
+        var crafter = Crafter([.. CrafterActions.Jobs, 16, 17]);
+        world.Login(crafter);
+        crafter[8, 0, 0] = Craft(100001);
+        crafter[16, 1, 0] = Slot.Action(228);
+        world.Settle();
+        Assert.Equal(Slot.Empty, crafter[16, 0, 0]);
+        Assert.Equal(Slot.Empty, crafter[9, 1, 0]);
+        Assert.Equal(Slot.Action(211), crafter[17, 1, 0]);
+    }
+
+    [Fact]
+    public void Locked_crafters_wait_and_are_filled_when_unlocked()
+    {
+        var crafter = Crafter(8, 9);
+        crafter[8, 0, 0] = Craft(100001);
+        world.Login(crafter);
+        world.Engine.EnableCrafterSync(8, AllCrafters);
+        world.Settle();
+        Assert.Equal(Slot.Empty, crafter[10, 0, 0]);
+
+        crafter.Jobs.Add(10);
+        crafter.Jobs.Add(11);
+        crafter[10, 0, 0] = Slot.Action(1); // The game's own defaults
+        world.Settle();
+        Assert.Equal(Craft(100030), crafter[10, 0, 0]);
+        Assert.Equal(Craft(100075), crafter[11, 0, 0]);
+        Assert.Equal(Craft(100001), crafter[8, 0, 0]);
+    }
+
+    [Fact]
+    public void Matched_crafters_reach_other_characters()
+    {
+        var crafter = Crafter();
+        foreach (var job in CrafterActions.Jobs) crafter[job, 0, 1] = CrafterActions.Translate(Craft(100001), job);
+        world.Settings.Mode = OperatingMode.FullAuto;
+        world.Settings.Character(crafter.Id).CrafterSync = true;
+        world.Login(crafter);
+        world.Engine.CreateState();
+        world.Settle();
+        crafter[8, 0, 0] = Craft(100002);
+        world.Settle();
+
+        var other = new FakeCharacter(4, "Other", 14);
+        world.Login(other);
+        Assert.Equal(Craft(100091), other[14, 0, 0]);
+    }
+
+    [Fact]
+    public void After_a_pull_the_newest_crafter_wins_and_nothing_is_asked()
+    {
+        var crafter = Crafter();
+        crafter[8, 0, 0] = Craft(100001);
+        crafter[9, 0, 0] = Craft(100015);
+        world.Settings.Mode = OperatingMode.FullAuto;
+        world.Login(crafter);
+        world.Engine.CreateState();
+        world.Settle();
+        crafter[9, 0, 0] = Craft(100016);
+        world.Settle();
+
+        world.Settings.Character(crafter.Id).CrafterSync = true;
+        world.Login(crafter);
+        world.Settle();
+        foreach (var job in CrafterActions.Jobs)
+            Assert.Equal(CrafterActions.Translate(Craft(100016), job), crafter[job, 0, 0]);
+        Assert.Equal(SyncQuestion.None, world.Engine.Question);
+
+        var writes = world.Gateway.Writes;
+        var backups = world.Backups.All.Count;
+        world.Login(crafter);
+        Assert.Equal(writes, world.Gateway.Writes);
+        Assert.Equal(backups, world.Backups.All.Count);
+    }
 }

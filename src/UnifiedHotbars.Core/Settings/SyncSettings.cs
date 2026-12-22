@@ -1,4 +1,5 @@
 using UnifiedHotbars.Core.Model;
+using UnifiedHotbars.Core.Sync;
 
 namespace UnifiedHotbars.Core.Settings;
 
@@ -67,6 +68,24 @@ public sealed class CharacterSettings
     public bool AutoSync { get; set; }
 
     public bool GathererSync { get; set; }
+
+    public bool CrafterSync { get; set; }
+
+    /// <summary>
+    /// Crafters that keep their own hotbars. Kept as exceptions so that all crafters take part by default:
+    /// the config loader adds to a list that already has entries, so a full list could never lose one.
+    /// </summary>
+    public HashSet<uint> CraftersLeftOut { get; set; } = [];
+
+    /// <summary>The jobs that must have the same hotbars as this one, including itself. Empty when it stands alone.</summary>
+    public IReadOnlyList<uint> MatchingJobs(uint job)
+    {
+        if (job is GathererActions.Miner or GathererActions.Botanist)
+            return GathererSync ? [GathererActions.Miner, GathererActions.Botanist] : [];
+        return CrafterSync && CrafterActions.IsCrafter(job) && !CraftersLeftOut.Contains(job)
+            ? [.. CrafterActions.Jobs.Where(j => !CraftersLeftOut.Contains(j))]
+            : [];
+    }
 
     /// <summary>Set when this character does not follow the rules everyone else uses.</summary>
     public RuleSet? OwnRules { get; set; }
