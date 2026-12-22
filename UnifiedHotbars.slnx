@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnifiedHotbars.Core/UnifiedHotbars.Core.csproj" />
+    <Project Path="src/UnifiedHotbars/UnifiedHotbars.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnifiedHotbars.Core.Tests/UnifiedHotbars.Core.Tests.csproj" />
+  </Folder>
+</Solution>
