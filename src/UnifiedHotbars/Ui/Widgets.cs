@@ -118,14 +118,30 @@ internal sealed class Widgets(IUiHost host)
     {
         using var scope = ImRaii.PushId(id);
         if (Button("open", label, icon, enabled: enabled, tooltip: tooltip)) ImGui.OpenPopup("confirm");
-        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * S);
-        using var popup = ImRaii.Popup("confirm");
-        if (!popup) return false;
-        using (ImRaii.TextWrapPos(300 * S)) ImGui.TextWrapped(question);
-        var yes = Button("yes", confirm, primary: true);
-        ImGui.SameLine();
-        if (Button("no", "Cancel") || yes) ImGui.CloseCurrentPopup();
+        var yes = false;
+        Popup("confirm", () =>
+        {
+            using (ImRaii.TextWrapPos(300 * S)) ImGui.TextWrapped(question);
+            yes = Button("yes", confirm, primary: true);
+            ImGui.SameLine();
+            if (Button("no", "Cancel") || yes) ImGui.CloseCurrentPopup();
+        });
         return yes;
+    }
+
+    /// <summary>A small window for a decision. Darker than the page and edged in gold, so it stands apart from it.</summary>
+    public void Popup(string id, Action content)
+    {
+        var colours = ImRaii.PushColor(ImGuiCol.PopupBg, Theme.Sidebar).Push(ImGuiCol.Border, Theme.Gold with { W = 0.7f });
+        var styles = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16, 14) * S)
+            .Push(ImGuiStyleVar.PopupRounding, 8 * S)
+            .Push(ImGuiStyleVar.PopupBorderSize, MathF.Max(1f, MathF.Round(1.5f * S)));
+        using var popup = ImRaii.Popup(id);
+
+        // Only the popup itself takes this look, not the tooltips shown from inside it.
+        styles.Dispose();
+        colours.Dispose();
+        if (popup) content();
     }
 
     /// <summary>A quiet full-width row that shows or hides the rest of a list.</summary>

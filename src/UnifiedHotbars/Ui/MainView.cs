@@ -432,13 +432,13 @@ internal sealed class MainView
             else ImGui.OpenPopup("gatherers");
         }
 
-        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * S);
-        using var popup = ImRaii.Popup("gatherers");
-        if (!popup) return;
-        using (ImRaii.TextWrapPos(330 * S)) ImGui.TextWrapped("Which job's hotbars should both start from? The other job's hotbars are replaced. A backup is made first.");
-        Start("Miner", GathererActions.Miner);
-        ImGui.SameLine();
-        Start("Botanist", GathererActions.Botanist);
+        ui.Popup("gatherers", () =>
+        {
+            using (ImRaii.TextWrapPos(330 * S)) ImGui.TextWrapped("Which job's hotbars should both start from? The other job's hotbars are replaced. A backup is made first.");
+            Start("Miner", GathererActions.Miner);
+            ImGui.SameLine();
+            Start("Botanist", GathererActions.Botanist);
+        });
 
         void Start(string name, uint job)
         {
@@ -476,9 +476,7 @@ internal sealed class MainView
             if (ui.Button("change", "Change crafters", FontAwesomeIcon.PencilAlt, enabled: here, tooltip: here ? null : "Log in to this character to change them.")) OpenCrafters(character);
         }
 
-        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14, 12) * S);
-        using var popup = ImRaii.Popup("crafters");
-        if (popup) DrawCrafterChoice();
+        ui.Popup("crafters", DrawCrafterChoice);
     }
 
     private void OpenCrafters(CharacterSettings character)
