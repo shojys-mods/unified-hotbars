@@ -42,3 +42,7 @@ dotnet test
 
 To try it, add the full path of `src\UnifiedHotbars\bin\Debug\UnifiedHotbars.dll` under
 `/xlsettings` > Experimental > Dev Plugin Locations, then enable it in `/xlplugins`.
+
+## Licence
+
+[MIT](LICENSE).
