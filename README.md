@@ -43,6 +43,20 @@ dotnet test
 To try it, add the full path of `src\UnifiedHotbars\bin\Debug\UnifiedHotbars.dll` under
 `/xlsettings` > Experimental > Dev Plugin Locations, then enable it in `/xlplugins`.
 
+## Releasing
+
+Run **Release** from the repository's Actions tab. It builds, tests and publishes `main`, with the version and the notes
+taken from the commits since the last release. Never set the version by hand.
+
+| Commits since the last release | Before 1.0.0 | From 1.0.0 |
+|---|---|---|
+| Breaking (`feat!:` or `BREAKING CHANGE:`) | minor | major |
+| `feat` | minor | minor |
+| `fix`, `perf`, `revert` | patch | patch |
+| Anything else | no release | no release |
+
+The first release is 0.1.0. The rules are in `cliff.toml`.
+
 ## Licence
 
 [MIT](LICENSE).

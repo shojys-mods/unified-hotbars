@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.1.0</Version>
+    <!-- Local builds only. The release workflow works out the real version from the commits. -->
+    <Version>0.0.0</Version>
   </PropertyGroup>
 </Project>
