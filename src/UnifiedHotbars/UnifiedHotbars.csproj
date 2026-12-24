@@ -7,6 +7,8 @@
   <ItemGroup>
     <!-- Dalamud shows images/icon.png beside the plugin. icon.svg is its source. -->
     <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Players must receive the licence with the plugin. -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- For the sidebar: twice the size it is drawn at, as a large image looks jagged when shrunk that far. -->
     <EmbeddedResource Include="images\icon-small.png" LogicalName="icon-small.png" />
   </ItemGroup>
